@@ -1,0 +1,27 @@
+# Godot 4 specific ignores
+.godot/
+/android/
+
+# Local downloaded toolchains (Godot / Blender portable binaries)
+.tools/
+
+# Blender backup & temp files
+*.blend1
+*.blend2
+*.blend@
+tools/blender/output_preview/
+
+# Python / OS / IDE
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log
+*.tmp
+
+# Build exports
+build/
+dist/
+exports/
