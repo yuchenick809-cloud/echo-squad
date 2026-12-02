@@ -37,6 +37,7 @@ var _bullet_time_fx: float = 0.0
 
 # Automated headless/live visual verification args
 var _verify_shot_path: String = ""
+var _gallery_dir: String = ""
 var _verify_frames: int = 0
 var _verify_phase: int = 0
 
@@ -85,8 +86,8 @@ func _ready() -> void:
 
 	_load_mission(0)
 
-	# If running automated visual verification + FPS benchmark, jump straight into live gameplay!
-	if _verify_shot_path != "":
+	# If running automated visual verification or gallery capture, jump straight into live gameplay!
+	if _verify_shot_path != "" or _gallery_dir != "":
 		hud.set_start_banner_visible(false)
 		is_started = true
 		is_paused = false
@@ -98,6 +99,8 @@ func _parse_cli_args() -> void:
 	for i in range(args.size()):
 		if args[i] == "--verify-shot" and i + 1 < args.size():
 			_verify_shot_path = args[i + 1]
+		elif args[i] == "--gallery-dir" and i + 1 < args.size():
+			_gallery_dir = args[i + 1]
 
 
 func _load_mission(m_idx: int) -> void:
@@ -540,9 +543,189 @@ func _process(delta: float) -> void:
 		graphics_mgr.get_telemetry_text()
 	)
 
-	# Automated visual verification + performance benchmark capture!
-	if _verify_shot_path != "":
+	# Automated visual verification + gallery showcase capture!
+	if _gallery_dir != "":
+		_run_gallery_capture()
+	elif _verify_shot_path != "":
 		_run_verification_capture()
+
+
+func _save_shot(filename: String) -> void:
+	var img := get_viewport().get_texture().get_image()
+	if img:
+		var path := _gallery_dir.path_join(filename)
+		img.save_png(path)
+		print("[GALLERY] Saved %s | %s" % [filename, graphics_mgr.get_telemetry_text().replace("\n", " | ")])
+
+
+func _place_cam_custom(cam_pos: Vector3, look_target: Vector3, fov: float = 52.0) -> void:
+	tps_cam.target_node = null
+	tps_cam.is_tactical_overview = false
+	tps_cam.is_cinematic_replay = false
+	tps_cam.global_position = cam_pos
+	var pivot := tps_cam.get_node("CameraPivot") as Node3D
+	var arm := pivot.get_node("SpringArm") as SpringArm3D
+	var cam := tps_cam.get_camera()
+	arm.spring_length = 0.01
+	pivot.position = Vector3.ZERO
+	pivot.look_at(look_target, Vector3.UP)
+	cam.fov = fov
+
+
+func _run_gallery_capture() -> void:
+	_verify_frames += 1
+	is_paused = true  # Freeze simulation during staged cinematography poses
+
+	# SHOT 1: M01 Vanguard Third-Person Breach Action + Echo Teammates + Open Blast Door
+	if _verify_frames == 2:
+		_load_mission(0)
+		is_paused = true
+		for i in range(3):
+			operators[i].visible = true
+			operators[i].is_alive = true
+		operators[0].set_echo_mode(false)
+		operators[0].shield_raised = true
+		operators[0].global_position = Vector3(-0.35, 0.0, 5.2)
+		operators[0].rotation.y = 0.04
+		operators[1].set_echo_mode(true)
+		operators[1].global_position = Vector3(-2.3, 0.0, 3.8)
+		operators[1].rotation.y = -0.25
+		operators[2].set_echo_mode(true)
+		operators[2].global_position = Vector3(2.4, 0.0, 3.6)
+		operators[2].rotation.y = 0.25
+		doors[0].open_door()
+		doors[0]._open_amount = 1.0
+		doors[0]._leaf_l.position = doors[0]._leaf_l_base + Vector3(-1.12, 0, 0)
+		doors[0]._leaf_r.position = doors[0]._leaf_r_base + Vector3(1.12, 0, 0)
+		tps_cam.is_aiming = false
+		tps_cam.set_target(operators[0], true, 0.06)
+		vfx_pool.spawn_shockwave(Vector3(0.0, 0.0, 1.5), Color(0.18, 0.92, 1.0, 0.95), 5.2, 2.0)
+		vfx_pool.spawn_tracer(operators[1].get_muzzle_global_pos(), Vector3(0.0, 1.35, -3.5), Color(0.25, 1.0, 0.55), 1.6, 2.0)
+		vfx_pool.spawn_sparks(Vector3(0.0, 1.4, -3.3), Vector3(0, 0, 1), Color(1.0, 0.80, 0.25), 12)
+		hud.show_callout("💥 装甲防爆门已爆破开启！全小队突入！", Color(0.24, 0.92, 1.0), 4.0)
+	elif _verify_frames == 25:
+		_save_shot("01_vanguard_tps_breach.png")
+
+	# SHOT 2: M01 Spectre Tight Over-the-Shoulder ADS Sniper Shot
+	elif _verify_frames == 28:
+		loop_engine.active_track = 1
+		operators[0].set_echo_mode(true)
+		operators[1].set_echo_mode(false)
+		operators[1].is_aiming = true
+		operators[1].global_position = Vector3(3.4, 0.0, 3.5)
+		operators[1].rotation.y = 0.42
+		glass_walls[0].shatter(vfx_pool, null)
+		tps_cam.is_aiming = true
+		tps_cam.set_target(operators[1], true, 0.42)
+		tps_cam.pitch = -0.06
+		vfx_pool.clear_all()
+		vfx_pool.spawn_tracer(operators[1].get_muzzle_global_pos(), Vector3(0.0, 1.45, -3.5), Color(0.25, 1.0, 0.52), 2.1, 2.0)
+		vfx_pool.spawn_muzzle_flash(operators[1].get_muzzle_global_pos(), Color(0.35, 1.0, 0.60), 6.0)
+		hud.trigger_hitmarker(Color(1.0, 0.82, 0.15))
+		hud.show_callout("💥 穿甲狙击命中重装红核弱点！", Color(1.0, 0.86, 0.20), 4.0)
+	elif _verify_frames == 50:
+		_save_shot("02_spectre_ads_sniper.png")
+
+	# SHOT 3: 3-Operator Hero Front Close-Up Lineup in Moonlit CQB Hall (Armor/Helmet/Weapon Detail!)
+	elif _verify_frames == 53:
+		vfx_pool.clear_all()
+		hud.show_callout("", Color.WHITE, 0.01)
+		for i in range(3):
+			operators[i].set_echo_mode(false)
+			operators[i].is_aiming = false
+		operators[0].global_position = Vector3(-1.35, 0.0, 6.4)
+		operators[0].rotation.y = PI - 0.18
+		operators[1].global_position = Vector3(0.0, 0.0, 6.7)
+		operators[1].rotation.y = PI
+		operators[2].global_position = Vector3(1.35, 0.0, 6.4)
+		operators[2].rotation.y = PI + 0.18
+		_place_cam_custom(Vector3(0.0, 1.42, 10.1), Vector3(0.0, 1.15, 6.5), 44.0)
+	elif _verify_frames == 72:
+		_save_shot("03_squad_front_closeup.png")
+
+	# SHOT 4: Mission 02 - Phantom Third-Person EMP Pulse Disabling Twin Sentry Turrets
+	elif _verify_frames == 75:
+		_load_mission(1)
+		is_paused = true
+		loop_engine.active_track = 2
+		for i in range(3):
+			operators[i].visible = true
+			operators[i].is_alive = true
+		operators[0].set_echo_mode(true)
+		operators[0].global_position = Vector3(-2.6, 0.0, 4.4)
+		operators[0].rotation.y = 0.22
+		operators[1].set_echo_mode(true)
+		operators[1].global_position = Vector3(3.2, 0.0, 5.2)
+		operators[1].rotation.y = -0.18
+		operators[2].set_echo_mode(false)
+		operators[2].global_position = Vector3(0.2, 0.0, 3.0)
+		operators[2].rotation.y = 0.0
+		enemies[0].apply_emp(5.0)
+		enemies[1].apply_emp(5.0)
+		tps_cam.is_aiming = false
+		tps_cam.set_target(operators[2], true, 0.05)
+		vfx_pool.spawn_shockwave(operators[2].global_position, Color(1.0, 0.72, 0.14, 0.95), 8.5, 2.0)
+		vfx_pool.spawn_muzzle_flash(operators[2].global_position + Vector3(0, 1.2, 0), Color(1.0, 0.75, 0.2), 6.5)
+		hud.show_callout("⚡ EMP 电磁脉冲瘫痪 2 座自动哨戒炮台！", Color(1.0, 0.78, 0.22), 4.0)
+	elif _verify_frames == 98:
+		_save_shot("04_phantom_emp_m02.png")
+
+	# SHOT 5: Enemy Heavy Juggernaut & Dual-Barrel Sentry Turret Close-Up (M02)
+	elif _verify_frames == 101:
+		vfx_pool.clear_all()
+		enemies[0].emp_timer = 0.0
+		enemies[1].emp_timer = 0.0
+		enemies[0].global_position = Vector3(-1.35, 0.0, -1.5)
+		enemies[0].rotation.y = PI - 0.25
+		enemies[3].global_position = Vector3(0.85, 0.0, -1.6)
+		enemies[3].rotation.y = PI + 0.22
+		enemies[2].global_position = Vector3(2.2, 0.0, -2.2)
+		enemies[2].rotation.y = PI + 0.35
+		hud.show_callout("敌方单位特写：双联哨戒炮台 / 重装机枪手 / PMC 突击兵", Color(1.0, 0.32, 0.28), 4.0)
+		_place_cam_custom(Vector3(0.2, 1.55, 2.4), Vector3(0.2, 1.15, -1.6), 45.0)
+	elif _verify_frames == 120:
+		_save_shot("05_enemies_closeup.png")
+
+	# SHOT 6: Mission 02 Tactical Drone Overview
+	elif _verify_frames == 123:
+		_load_mission(1)
+		is_paused = true
+		for i in range(3):
+			operators[i].visible = true
+			operators[i].is_alive = true
+		operators[0].set_echo_mode(false)
+		operators[0].global_position = Vector3(-1.5, 0.0, 6.0)
+		operators[1].set_echo_mode(true)
+		operators[1].global_position = Vector3(2.8, 0.0, 5.0)
+		operators[2].set_echo_mode(true)
+		operators[2].global_position = Vector3(0.0, 0.0, 2.2)
+		tps_cam.is_tactical_overview = true
+		tps_cam.set_target(operators[0], false, 0.0)
+		hud.show_callout("", Color.WHITE, 0.01)
+	elif _verify_frames == 148:
+		_save_shot("06_m02_tactical_overview.png")
+
+	# SHOT 7: Mission 03 Dual Quantum Data Core Vault + Paradox Saved Effect!
+	elif _verify_frames == 151:
+		_load_mission(2)
+		is_paused = true
+		loop_engine.active_track = 2
+		for i in range(3):
+			operators[i].visible = true
+			operators[i].is_alive = true
+		operators[2].set_echo_mode(false)
+		operators[2].global_position = Vector3(-6.2, 0.0, -7.8)
+		operators[2].rotation.y = 0.55
+		operators[0].set_echo_mode(true)
+		operators[0].global_position = Vector3(-4.2, 0.0, -5.8)
+		operators[0].rotation.y = -0.3
+		cores[0].progress = 0.72
+		_paradox_fx = 0.55
+		hud.show_callout("⚡ 因果改写成功 · PARADOX SAVED! 正在夺取左翼核心 A (72%)", Color(0.22, 1.0, 0.92), 4.0)
+		_place_cam_custom(Vector3(-4.2, 2.35, -4.6), Vector3(-7.4, 1.35, -9.4), 56.0)
+	elif _verify_frames == 172:
+		_save_shot("07_m03_datacore_paradox.png")
+		get_tree().quit(0)
 
 
 func _run_verification_capture() -> void:
